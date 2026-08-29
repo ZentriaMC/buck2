@@ -30,6 +30,42 @@
     };
 
     in {
+      # Zentria: a from-source package, so the fork can be pinned like nixpkgs' prebuilt buck2.
+      packages.buck2 = let
+        rustPlatform = pkgs.makeRustPlatform { rustc = rust-version; cargo = rust-version; };
+      in
+        rustPlatform.buildRustPackage {
+          pname = "buck2";
+          version = "2026-12-08-zentria";
+
+          src = pkgs.lib.cleanSource ./.;
+          cargoLock = {
+            lockFile = ./Cargo.lock;
+            # darwin-libproc, perf-event, termwiz are git dependencies.
+            allowBuiltinFetchGit = true;
+            outputHashes = {
+              "darwin-libproc-0.2.0" = "sha256-acLQy6I23g/bcObbBSpX/fWUQ+iVCAGSQVhiXyTZ8E4=";
+            };
+          };
+
+          cargoBuildFlags = [ "--bin" "buck2" ];
+          RUSTFLAGS = "--cfg=tokio_unstable";
+          doCheck = false;
+
+          nativeBuildInputs = [ pkgs.protobuf ];
+          # buck2_protoc_dev honours these instead of the vendored protoc, which does not run in the sandbox.
+          BUCK2_BUILD_PROTOC = "${pkgs.protobuf}/bin/protoc";
+          BUCK2_BUILD_PROTOC_INCLUDE = "${pkgs.protobuf}/include";
+
+          buildInputs = [ pkgs.zstd ] ++ pkgs.lib.optionals pkgs.stdenv.isDarwin [ pkgs.libiconv ];
+
+          meta = {
+            description = "Fast, hermetic, multi-language build system (Zentria fork)";
+            mainProgram = "buck2";
+          };
+        };
+      packages.default = self.packages.${system}.buck2;
+
       devShells.default = pkgs.mkShell {
         buildInputs = pkgs.lib.optionals pkgs.stdenv.isLinux ([
           pkgs.mold
