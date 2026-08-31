@@ -212,6 +212,17 @@ impl CommandExecutor {
                 && let Some(key) = worker.remote_key.as_ref()
             {
                 set_persistent_worker_key(&mut platform, key.to_string());
+                // NativeLink's executor takes the persistent-worker path from the Bazel
+                // conventions, not from persistentWorkerKey: `supports-workers` marks the
+                // action, `requires-worker-protocol` picks the wire format. Sent per action,
+                // exactly when a worker is attached, so nothing else on the platform is
+                // affected.
+                set_platform_property(&mut platform, "supports-workers", "1".to_owned());
+                set_platform_property(
+                    &mut platform,
+                    "requires-worker-protocol",
+                    "proto".to_owned(),
+                );
                 // TODO[AH] Ideally, Buck2 could generate an argfile on the fly.
                 for arg in request.args() {
                     if !(arg.starts_with("@")
@@ -275,20 +286,25 @@ impl CommandExecutor {
 /// REAPI requires the properties of a platform to be sorted by name, and servers such as
 /// Buildbarn reject a platform where they are not.
 fn set_persistent_worker_key(platform: &mut RE::Platform, key: String) {
-    const NAME: &str = "persistentWorkerKey";
+    set_platform_property(platform, "persistentWorkerKey", key);
+}
+
+/// Sets `name` on the platform, replacing the platform's own value, and keeps the
+/// properties sorted by name.
+fn set_platform_property(platform: &mut RE::Platform, name: &str, value: String) {
     // BuildBuddy ignores the case of a name and takes the last value, so a
     // `persistentworkerkey` of the platform's own would win over this one.
     platform
         .properties
-        .retain(|p| !p.name.eq_ignore_ascii_case(NAME));
+        .retain(|p| !p.name.eq_ignore_ascii_case(name));
     let index = platform
         .properties
-        .partition_point(|p| p.name.as_str() < NAME);
+        .partition_point(|p| p.name.as_str() < name);
     platform.properties.insert(
         index,
         RE::Property {
-            name: NAME.to_owned(),
-            value: key,
+            name: name.to_owned(),
+            value,
         },
     );
 }
@@ -601,6 +617,36 @@ mod tests {
                 property("OSFamily", "linux"),
                 property("persistentWorkerKey", "key"),
                 property("recycle-runner", "true"),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_worker_properties_keep_the_platform_sorted() {
+        let mut platform = RE::Platform {
+            properties: vec![
+                property("OSFamily", "linux"),
+                property("arch", "x86_64"),
+                property("supports-workers", "0"),
+            ],
+        };
+
+        set_persistent_worker_key(&mut platform, "key".to_owned());
+        set_platform_property(&mut platform, "supports-workers", "1".to_owned());
+        set_platform_property(
+            &mut platform,
+            "requires-worker-protocol",
+            "proto".to_owned(),
+        );
+
+        assert_eq!(
+            platform.properties,
+            vec![
+                property("OSFamily", "linux"),
+                property("arch", "x86_64"),
+                property("persistentWorkerKey", "key"),
+                property("requires-worker-protocol", "proto"),
+                property("supports-workers", "1"),
             ]
         );
     }
