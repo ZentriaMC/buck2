@@ -45,12 +45,11 @@
             allowBuiltinFetchGit = true;
             outputHashes = {
               "darwin-libproc-0.2.0" = "sha256-acLQy6I23g/bcObbBSpX/fWUQ+iVCAGSQVhiXyTZ8E4=";
-              "tonic-0.14.6" = "sha256-0l1N7d+Rzae9Tex1AhpiN2YBqfa52uMQfftOETJQDMI=";
-              "zbus-5.14.0" = "sha256-9NCjcsY7AuGHQ9x4/UJUFTjIMUqVWJnHLY83dKmwhLc=";
             };
           };
 
           cargoBuildFlags = [ "--bin" "buck2" ];
+          RUSTFLAGS = "--cfg=tokio_unstable";
           doCheck = false;
 
           nativeBuildInputs = [ pkgs.protobuf ];
