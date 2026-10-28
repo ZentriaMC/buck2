@@ -247,3 +247,110 @@ async fn test_excluded_names_are_matched_literally(buck: &Buck) -> anyhow::Resul
     assert_eq!(names, ["d.js", "i.js", "keep.js"]);
     Ok(())
 }
+
+fn cargo_package_set(names: &[&str]) -> String {
+    let targets: Vec<String> = names
+        .iter()
+        .map(|name| format!("root//cargo_package:{name}"))
+        .collect();
+    format!("set({})", targets.join(" "))
+}
+
+/// The `values` attribute of every configured target, by target name.
+async fn configured_values(
+    buck: &Buck,
+    names: &[&str],
+    platform: &str,
+) -> anyhow::Result<BTreeMap<String, Value>> {
+    let res = buck
+        .cquery(&[
+            &cargo_package_set(names),
+            "--target-platforms",
+            &format!("root//cargo_package:{platform}"),
+            "--output-attribute",
+            "values",
+        ])
+        .await?;
+    let targets: serde_json::Map<String, Value> = serde_json::from_str(&res.stdout)?;
+    targets
+        .iter()
+        .map(|(target, attrs)| {
+            let name = target
+                .split(':')
+                .nth(1)
+                // `root//cargo_package:name(<platform>)`
+                .and_then(|name| name.split(['(', ' ']).next())
+                .with_context(|| format!("`{target}` has no name"))?;
+            let values = attrs
+                .get("values")
+                .with_context(|| format!("`{target}` has no `values`"))?;
+            Ok((name.to_owned(), values.clone()))
+        })
+        .collect()
+}
+
+// prelude/rust/cargo_package.bzl `apply_platform_attrs`
+#[buck_test(inplace = false)]
+async fn test_cargo_platform_compatibility(buck: &Buck) -> anyhow::Result<()> {
+    let names = [
+        "linux_only",
+        "macos_only",
+        "empty",
+        "universal_constraint",
+        "platform_constraint",
+        "merged",
+    ];
+    for (platform, expected) in [
+        ("linux", vec!["empty", "linux_only", "merged"]),
+        ("macos", vec!["empty", "macos_only", "merged"]),
+        ("unknown", vec!["empty"]),
+    ] {
+        let configured = configured_values(buck, &names, platform).await?;
+        assert_eq!(
+            configured.keys().map(String::as_str).collect::<Vec<_>>(),
+            expected,
+            "{platform}"
+        );
+        if let Some(merged) = configured.get("merged") {
+            assert_eq!(*merged, Value::from(vec!["universal", platform]));
+        }
+    }
+    Ok(())
+}
+
+#[buck_test(inplace = false)]
+async fn test_cargo_buildscript_uses_target_platform(buck: &Buck) -> anyhow::Result<()> {
+    let res = buck
+        .cquery(&[
+            &cargo_package_set(&[
+                "buildscript_linux",
+                "buildscript_macos",
+                "darwin_buildscript",
+            ]),
+            "--target-platforms",
+            "root//cargo_package:macos_for_linux",
+        ])
+        .await?;
+    assert!(res.stdout.contains("cargo_package:buildscript_linux "));
+    assert!(!res.stdout.contains("cargo_package:buildscript_macos "));
+    assert!(!res.stdout.contains("cargo_package:darwin_buildscript "));
+    Ok(())
+}
+
+#[buck_test(inplace = false)]
+async fn test_cargo_rules_skip_unsupported_platforms(buck: &Buck) -> anyhow::Result<()> {
+    let res = buck
+        .cquery(&[
+            &cargo_package_set(&[
+                "darwin_library",
+                "darwin_binary",
+                "darwin_buildscript",
+                "darwin_buildscript_run",
+            ]),
+            "--target-platforms",
+            "root//cargo_package:linux",
+        ])
+        .await?;
+    assert_eq!(res.stdout.trim(), "");
+    Ok(())
+}
