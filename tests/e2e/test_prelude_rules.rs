@@ -296,14 +296,21 @@ async fn test_cargo_platform_compatibility(buck: &Buck) -> anyhow::Result<()> {
         "linux_only",
         "macos_only",
         "empty",
+        "linux_proc_macro",
         "universal_constraint",
         "platform_constraint",
         "merged",
     ];
     for (platform, expected) in [
-        ("linux", vec!["empty", "linux_only", "merged"]),
-        ("macos", vec!["empty", "macos_only", "merged"]),
-        ("unknown", vec!["empty"]),
+        (
+            "linux",
+            vec!["empty", "linux_only", "linux_proc_macro", "merged"],
+        ),
+        (
+            "macos",
+            vec!["empty", "linux_proc_macro", "macos_only", "merged"],
+        ),
+        ("unknown", vec!["empty", "linux_proc_macro"]),
     ] {
         let configured = configured_values(buck, &names, platform).await?;
         assert_eq!(
