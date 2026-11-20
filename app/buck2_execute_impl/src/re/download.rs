@@ -11,12 +11,10 @@
 use std::convert::Infallible;
 use std::ops::ControlFlow;
 use std::ops::FromResidual;
-use std::path::Path;
 use std::sync::Arc;
 
 use buck2_common::file_ops::metadata::FileDigest;
 use buck2_common::file_ops::metadata::FileMetadata;
-use buck2_common::file_ops::metadata::Symlink;
 use buck2_common::file_ops::metadata::TrackedFileDigest;
 use buck2_core::execution_types::executor_config::RemoteExecutorUseCase;
 use buck2_core::fs::artifact_path_resolver::ArtifactFs;
@@ -30,6 +28,7 @@ use buck2_execute::digest::CasDigestFromReExt;
 use buck2_execute::digest_config::DigestConfig;
 use buck2_execute::directory::ActionDirectoryMember;
 use buck2_execute::directory::extract_artifact_value;
+use buck2_execute::directory::new_symlink;
 use buck2_execute::directory::re_tree_to_directory;
 use buck2_execute::execute::executor_stage_async;
 use buck2_execute::execute::kind::RemoteCommandExecutionDetails;
@@ -55,7 +54,6 @@ use buck2_execute::re::manager::ManagedRemoteExecutionClient;
 use buck2_execute::re::output_trees_download_config::OutputTreesDownloadConfig;
 use buck2_execute::re::remote_action_result::RemoteActionResult;
 use buck2_execute::re::ttl::re_expiration_from_ttl;
-use buck2_fs::paths::RelativePathBuf;
 use buck2_fs::paths::forward_rel_path::ForwardRelativePath;
 use buck2_hash::BuckMutInsertionMap;
 use buck2_hash::BuckMutSet;
@@ -443,9 +441,7 @@ impl CasDownloader<'_> {
         }
 
         for x in output_spec.output_symlinks() {
-            let entry = DirectoryEntry::Leaf(ActionDirectoryMember::Symlink(Arc::new(
-                Symlink::new(RelativePathBuf::from_system_path(Path::new(&x.target))?),
-            )));
+            let entry = DirectoryEntry::Leaf(new_symlink(&x.target)?);
             input_dir.insert(re_forward_path(x.name.as_str())?, entry)?;
         }
 
