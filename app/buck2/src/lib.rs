@@ -308,6 +308,9 @@ pub fn exec(process: ProcessContext<'_>) -> ExitResult {
             // e.g. `buck2 build --help | head`.
             e.print().map_err(ClientIoError::from)?;
             return if e.exit_code() == 0 {
+                // `--help` and `--version` run no command; an invocation record would be one
+                // with no name and no events.
+                process.events_ctx.log_invocation_record = false;
                 ExitResult::success()
             } else {
                 let e = buck2_error::Error::from(e).tag([ErrorTag::ClapMatch]);
