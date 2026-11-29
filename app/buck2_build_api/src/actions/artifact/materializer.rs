@@ -23,6 +23,7 @@ use buck2_execute::artifact_value::ArtifactValue;
 use buck2_execute::materialize::materializer::HasMaterializer;
 use buck2_execute::materialize::materializer::MaterializationPurpose;
 use buck2_execute::materialize::materializer::MaterializeRequest;
+use buck2_fs::paths::forward_rel_path::ForwardRelativePath;
 use buck2_util::time_span::TimeSpan;
 use dice::DiceComputations;
 use dice::DiceComputationsData;
@@ -36,13 +37,15 @@ pub trait ArtifactMaterializer {
     /// Called to materialize the final set of requested artifacts for the build of a target.
     /// This method will render events in superconsole.
     ///
-    /// `artifacts` are the paths and values that make `artifact` appear on disk (its own, plus
+    /// `projected_path` is the requested part of `artifact`, empty for the whole output.
+    /// `artifacts` are the paths and values that make it appear on disk (its own, plus
     /// the configuration-path symlink of a content-based output). `requested_group` is the
     /// top-level `ArtifactGroup` that this artifact belongs to, used to record correct critical
     /// path dependencies (e.g. tset ensure vs individual action).
     async fn try_materialize_requested_artifact(
         &self,
         artifact: &BuildArtifact,
+        projected_path: &ForwardRelativePath,
         waiting_data: WaitingData,
         required: bool,
         artifacts: Vec<(ProjectRelativePathBuf, ArtifactValue)>,
@@ -56,6 +59,7 @@ impl ArtifactMaterializer for DiceComputationsData {
     async fn try_materialize_requested_artifact(
         &self,
         artifact: &BuildArtifact,
+        projected_path: &ForwardRelativePath,
         waiting_data: WaitingData,
         required: bool,
         artifacts: Vec<(ProjectRelativePathBuf, ArtifactValue)>,
@@ -96,6 +100,7 @@ impl ArtifactMaterializer for DiceComputationsData {
 
                     signals.final_materialization(
                         artifact.dupe(),
+                        projected_path.to_buf(),
                         requested_group.dupe(),
                         NodeDuration {
                             user: duration,
@@ -122,6 +127,7 @@ impl ArtifactMaterializer for DiceComputations<'_> {
     async fn try_materialize_requested_artifact(
         &self,
         artifact: &BuildArtifact,
+        projected_path: &ForwardRelativePath,
         waiting_data: WaitingData,
         required: bool,
         artifacts: Vec<(ProjectRelativePathBuf, ArtifactValue)>,
@@ -131,6 +137,7 @@ impl ArtifactMaterializer for DiceComputations<'_> {
         self.data()
             .try_materialize_requested_artifact(
                 artifact,
+                projected_path,
                 waiting_data,
                 required,
                 artifacts,

@@ -20,6 +20,7 @@ use buck2_core::package::PackageLabel;
 use buck2_core::provider::label::ConfiguredProvidersLabel;
 use buck2_core::target::configured_target_label::ConfiguredTargetLabel;
 use buck2_events::span::SpanId;
+use buck2_fs::paths::forward_rel_path::ForwardRelativePathBuf;
 use buck2_util::late_binding::LateBinding;
 use dice::ActivationTracker;
 use dice::UserComputationData;
@@ -56,9 +57,11 @@ pub trait BuildSignals: Send + Sync + 'static {
     /// `from_group` is the top-level `ArtifactGroup` that triggered this materialization.
     /// When the group is a transitive set projection, the critical path dependency is
     /// recorded against the tset ensure step rather than the individual build action.
+    /// Each projection of an output is materialized, and recorded, on its own.
     fn final_materialization(
         &self,
         artifact: BuildArtifact,
+        projected_path: ForwardRelativePathBuf,
         from_group: ArtifactGroup,
         duration: NodeDuration,
         span_id: Option<SpanId>,
